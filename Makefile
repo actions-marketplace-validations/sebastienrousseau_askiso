@@ -1,4 +1,4 @@
-# SPDX-FileCopyrightText: 2026 Sebastien Rousseau <sebastian.rousseau@gmail.com>
+# SPDX-FileCopyrightText: 2026 Sebastien Rousseau <sebastienrousseau@users.noreply.github.com>
 # SPDX-License-Identifier: Apache-2.0 OR MIT
 
 # Versions increment by 0.0.1 and only by 0.0.1: v0.1.0 follows v0.0.999, not
@@ -25,7 +25,7 @@ COVERAGE_FLOOR = 97.5
 GOVULNCHECK_VERSION ?= v1.7.0
 GOSEC_VERSION ?= v2.22.8
 
-.PHONY: all build install test race property checkptr asan msan reliability cover conformance cbpr-local-conformance cbpr-strict-conformance differential fuzz ci fmt vet lint no-binaries readability a11y seo vuln clean run catalog-info web web-test web-interact a11y-axe banner-contrast reflow terminal-swap sitemap-check focus-order web-console web-serve wasm sessions sessions-record links mcp lsp mcp-check lsp-check servers
+.PHONY: all build install test race property checkptr asan msan reliability cover conformance cbpr-local-conformance cbpr-strict-conformance differential fuzz ci fmt vet lint no-binaries readability a11y seo vuln clean run catalog-info web web-test web-interact a11y-axe banner-contrast reflow terminal-swap sitemap-check focus-order web-console web-serve wasm sessions sessions-record links mcp lsp mcp-check lsp-check servers readme-check complexity demo
 
 all: build
 
@@ -190,9 +190,9 @@ conformance:
 	@askiso_catalog=$${ASKISO_CATALOG:-$$HOME/Library/Application Support/askiso/catalog}; \
 	test -d "$$askiso_catalog" || { echo "no catalogue at $$askiso_catalog"; echo "set ASKISO_CATALOG or run: askiso catalog add <zip>"; exit 1; }; \
 	echo "Catalogue: $$askiso_catalog"; \
-	ASKISO_CATALOG="$$askiso_catalog" go test ./internal/generator/ -run 'Schema|Linter|BAH|RoundTrip' -v; \
-	ASKISO_CATALOG="$$askiso_catalog" go test ./internal/swift/ -run 'ConvertedMessagesValidate' -v; \
-	ASKISO_CATALOG="$$askiso_catalog" ASKISO_GEN_LIMIT=0 go test ./internal/schemagen/ -run 'Installed|LintClean' -v -timeout 20m; \
+	ASKISO_CATALOG="$$askiso_catalog" go test ./internal/generator/ -run 'Schema|Linter|BAH|RoundTrip' -v && \
+	ASKISO_CATALOG="$$askiso_catalog" go test ./internal/swift/ -run 'ConvertedMessagesValidate' -v && \
+	ASKISO_CATALOG="$$askiso_catalog" ASKISO_GEN_LIMIT=0 go test ./internal/schemagen/ -run 'Installed|LintClean' -v -timeout 20m && \
 	ASKISO_CATALOG="$$askiso_catalog" go test ./internal/validator/ -run 'StreamingAgrees' -v
 
 # Run against an operator-owned MyStandards export without retaining source
@@ -233,6 +233,11 @@ sessions-record:
 	go run ./scripts/sessions -record
 
 # --- website ---------------------------------------------------------------
+# askiso.io is built and published from sebastienrousseau/askiso.github.io,
+# which builds the engine and the message pages from this repository at a
+# pinned commit and serves them from Cloudflare Workers. These targets stay
+# for working on the engine and the pages locally; nothing here publishes.
+#
 # askiso.io is content built by ssg plus pkg/iso20022 compiled to WebAssembly,
 # so the browser runs exactly the same engine as the CLI. It ships no schemas:
 # light mode only.
@@ -348,19 +353,6 @@ web:
 	@# characters of the body, plus breadcrumbs and a SoftwareApplication node.
 	@# After the release stamp, so the software markup can name the version.
 	@python3 scripts/seo-enrich.py $(WEB_OUT)
-	@printf 'askiso.io\n' > $(WEB_OUT)/CNAME
-	@# Without this GitHub Pages runs its Jekyll filter over the artefact and
-	@# drops anything beginning with a dot or an underscore — which silently
-	@# removes /.well-known/mcp.json, the file that tells an assistant AskISO
-	@# has an MCP server it can use.
-	@touch $(WEB_OUT)/.nojekyll
-	@# GitHub Pages will not serve a dot directory even with .nojekyll present:
-	@# the files are provably in the uploaded artefact and /.well-known/mcp.json
-	@# still returns 404. Publish the same manifests at the site root so they
-	@# are reachable at all, and point agents.txt at those copies. The canonical
-	@# paths stay in place for the day the site moves to a host that serves them.
-	@test -f $(WEB_OUT)/.well-known/mcp.json && cp -f $(WEB_OUT)/.well-known/mcp.json $(WEB_OUT)/mcp.json || true
-	@test -f $(WEB_OUT)/.well-known/ai-plugin.json && cp -f $(WEB_OUT)/.well-known/ai-plugin.json $(WEB_OUT)/ai-plugin.json || true
 	@# ssg writes a copy of the site-level files into every page directory. With
 	@# one page that is invisible; with 2,845 it is 110 MB of duplicated
 	@# sitemaps, and every one of them is a wrong URL set for that subdirectory
@@ -404,7 +396,7 @@ web-interact: web
 	 fi; \
 	 node -e "import('puppeteer-core')" >/dev/null 2>&1 || { \
 	   echo "web-interact: puppeteer-core is not installed, skipping"; \
-	   echo "  install it with: npm install --no-save puppeteer-core"; exit 0; \
+	   echo "  install it with: npm ci"; exit 0; \
 	 }; \
 	 (cd $(WEB_OUT) && python3 -m http.server 8899 >/dev/null 2>&1 & echo $$! > /tmp/askiso-interact.pid); \
 	 sleep 2; \
@@ -427,7 +419,7 @@ a11y-axe: web
 	   echo "a11y-axe: puppeteer-core is not installed, skipping"; exit 0; }; \
 	 test -f node_modules/axe-core/axe.min.js || { \
 	   echo "a11y-axe: axe-core is not installed, skipping"; \
-	   echo "  install both with: npm install --no-save puppeteer-core axe-core"; exit 0; }; \
+	   echo "  install both with: npm ci"; exit 0; }; \
 	 (cd $(WEB_OUT) && python3 -m http.server 8899 >/dev/null 2>&1 & echo $$! > /tmp/askiso-axe.pid); \
 	 sleep 2; \
 	 CHROME_PATH="$$chrome" ASKISO_BASE_URL=http://127.0.0.1:8899 node web/tests/a11y.mjs; \
@@ -550,7 +542,27 @@ vuln:
 	govulncheck ./...
 
 # The full gate CI runs, minus the catalogue-dependent conformance suite.
-ci: fmt vet lint no-binaries test cover vuln build sessions web-test mcp-check lsp-check
+ci: fmt vet lint complexity no-binaries readme-check test cover vuln build sessions web-test mcp-check lsp-check
+
+# Cyclomatic <= 10 and cognitive <= 15 per function. Existing offenders are
+# in scripts/complexity-baseline.txt and may only improve.
+complexity:
+	bash scripts/complexity-check.sh
+
+# The README follows ~/Code/README-TEMPLATE.md: headings, badge row and demo
+# block. The script says exactly what drifted.
+readme-check:
+	bash scripts/readme-check.sh
+
+# Render the README demo from .github/demo.tape with VHS. The tape runs the
+# binary built here, never one already on PATH, so the GIF shows this tree.
+DEMO_BIN ?= $(CURDIR)/.demo-bin
+demo:
+	@command -v vhs >/dev/null || { echo "vhs is required: https://github.com/charmbracelet/vhs"; exit 1; }
+	mkdir -p $(DEMO_BIN)
+	go build -ldflags "$(LDFLAGS)" -o $(DEMO_BIN)/$(BINARY_NAME) $(CMD_PATH)
+	DEMO_BIN=$(DEMO_BIN) vhs .github/demo.tape
+	rm -rf $(DEMO_BIN)
 
 catalog-info:
 	@./$(BINARY_NAME) doctor || true

@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Sebastien Rousseau <sebastian.rousseau@gmail.com>
+// SPDX-FileCopyrightText: 2026 Sebastien Rousseau <sebastienrousseau@users.noreply.github.com>
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
 package cmd
@@ -322,6 +322,11 @@ func TestAdditionalCommandFailurePaths(t *testing.T) {
 	}
 	if _, err := runResolvedProfile([]byte(`<Document>`), "broken.xml", profile); err == nil || !strings.Contains(err.Error(), "parsing broken.xml") {
 		t.Fatalf("malformed profiled message error = %v", err)
+	}
+	profiled := FileReport{}
+	addProfileResult(&profiled, []byte(`<Document>`), "broken.xml", profile)
+	if profiled.ErrorCount != 1 || profiled.Profile != nil || !strings.Contains(profiled.Err, "parsing broken.xml") {
+		t.Fatalf("profile failure report = %+v", profiled)
 	}
 
 	xmlPath := writeTemp(t, "instance.xml", `<Document/>`)

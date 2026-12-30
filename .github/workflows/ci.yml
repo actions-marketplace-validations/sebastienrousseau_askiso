@@ -1,4 +1,4 @@
-# SPDX-FileCopyrightText: 2026 Sebastien Rousseau <sebastian.rousseau@gmail.com>
+# SPDX-FileCopyrightText: 2026 Sebastien Rousseau <sebastienrousseau@users.noreply.github.com>
 # SPDX-License-Identifier: Apache-2.0 OR MIT
 #
 # Actions are pinned by commit SHA (OpenSSF Scorecard "Pinned-Dependencies").
@@ -23,7 +23,7 @@ env:
   # Keep in step with the `go` directive in go.mod, patch release included.
   # GOTOOLCHAIN is local, so a bare '1.26' resolves to whatever patch the runner
   # image happens to ship and cannot satisfy a go.mod requiring a newer one.
-  GO_VERSION: '1.26.6'
+  GO_VERSION: '1.26.12'
   COVERAGE_FLOOR: '97.5'
 
 jobs:
@@ -31,11 +31,11 @@ jobs:
     name: Lint
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: ${{ env.GO_VERSION }}
           cache: true
@@ -57,37 +57,55 @@ jobs:
           go mod tidy
           git diff --exit-code go.mod go.sum
 
-      - uses: golangci/golangci-lint-action@4afd733a84b1f43292c63897423277bb7f4313a9 # v8
+      # pkg/iso20022 is the public API, read on pkg.go.dev. `go doc -all`
+      # renders it as pkg.go.dev would, and the test fails on any exported
+      # identifier with no doc comment, which would render as a bare
+      # signature.
+      - name: API docs render and are complete
+        run: |
+          go doc -all ./pkg/iso20022 > /dev/null
+          go test -run TestPublicAPIIsDocumented ./pkg/iso20022
+
+      # Cyclomatic <= 10 and cognitive <= 15 per function. Functions already
+      # over are recorded in scripts/complexity-baseline.txt and may only
+      # improve; a new offender or a worse score fails the job.
+      - name: Complexity against the baseline
+        run: bash scripts/complexity-check.sh
+
+      - uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
         with:
           version: latest
 
   test:
-    name: Test (${{ matrix.os }}, go${{ matrix.go }})
+    # The job name carries no version on purpose: main's branch protection
+    # requires these checks by name, and a name like go1.26.10 would change
+    # with every toolchain bump and leave PRs waiting on a check that never runs.
+    name: Test (${{ matrix.os }}, go ${{ matrix.go }})
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
-        # 1.26.6 is the floor, not a preference: it carries the standard library
-        # fixes for GO-2026-6218/6090/6089/6088/5972/5026 that go.mod requires.
-        # An older release cannot build the module, and testing on one would
-        # exercise a standard library AskISO does not ship against.
-        go: ['1.26.6']
+        # go.mod's go directive is the floor, not a preference: it carries the
+        # standard library fixes AskISO needs. An older release cannot build the
+        # module, and testing on one would exercise a standard library AskISO
+        # does not ship against.
+        go: [go.mod]
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version: ${{ matrix.go }}
+          go-version-file: go.mod
           cache: true
 
       - name: Test with race detector
         run: go test -race ./...
 
       - name: Measure coverage
-        if: matrix.os == 'ubuntu-latest' && matrix.go == '1.26.6'
+        if: matrix.os == 'ubuntu-latest' && matrix.go == 'go.mod'
         # Race detection and whole-repository instrumentation are deliberately
         # separate. Combining them makes each test binary instrument every
         # package under the race detector, which can exceed Go's test timeout
@@ -186,7 +204,7 @@ jobs:
           esac
 
       - name: Enforce coverage floor
-        if: matrix.os == 'ubuntu-latest' && matrix.go == '1.26.6'
+        if: matrix.os == 'ubuntu-latest' && matrix.go == 'go.mod'
         shell: bash
         run: |
           pct="$(go tool cover -func=coverage.out | tail -1 | grep -oE '[0-9]+\.[0-9]+')"
@@ -198,11 +216,11 @@ jobs:
     name: Fuzz, model and sanitizer verification
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: ${{ env.GO_VERSION }}
           cache: true
@@ -243,11 +261,11 @@ jobs:
       contents: read
       security-events: write
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: ${{ env.GO_VERSION }}
           cache: true
@@ -264,23 +282,23 @@ jobs:
         continue-on-error: true
         run: |
           go install github.com/securego/gosec/v2/cmd/gosec@v2.22.8
-          gosec -fmt sarif -out gosec.sarif ./...
-      - uses: github/codeql-action/upload-sarif@42947a340483f03ba47bb1a039b2c519aab3df85 # v3
-        if: always()
+          gosec -exclude-generated -fmt sarif -out gosec.sarif ./...
+      - uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v3
+        if: ${{ !cancelled() && hashFiles('gosec.sarif') != '' }}
         with:
           sarif_file: gosec.sarif
 
-      - uses: github/codeql-action/init@42947a340483f03ba47bb1a039b2c519aab3df85 # v3
+      - uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v3
         with:
           languages: go
-      - uses: github/codeql-action/analyze@42947a340483f03ba47bb1a039b2c519aab3df85 # v3
+      - uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v3
 
   dependency-review:
     name: Dependency review
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/dependency-review-action@a1d282b36b6f3519aa1f3fc636f609c47dddb294 # v5.0.0
+      - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1

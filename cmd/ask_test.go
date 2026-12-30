@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Sebastien Rousseau <sebastian.rousseau@gmail.com>
+// SPDX-FileCopyrightText: 2026 Sebastien Rousseau <sebastienrousseau@users.noreply.github.com>
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
 package cmd
@@ -18,6 +18,10 @@ func TestTerminalWidthUsesTerminfoFallback(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("uses a POSIX tput stand-in")
 	}
+	old := controllingTerminalWidthFn
+	controllingTerminalWidthFn = func() int { return 0 }
+	defer func() { controllingTerminalWidthFn = old }()
+
 	dir := t.TempDir()
 	tput := filepath.Join(dir, "tput")
 	if err := os.WriteFile(tput, []byte("#!/bin/sh\nprintf '91\\n'\n"), 0o700); err != nil {

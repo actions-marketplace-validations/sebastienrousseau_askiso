@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Sebastien Rousseau <sebastian.rousseau@gmail.com>
+// SPDX-FileCopyrightText: 2026 Sebastien Rousseau <sebastienrousseau@users.noreply.github.com>
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
 // Package registrygen builds the embedded message registry from the ISO 20022
@@ -17,6 +17,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"regexp"
 	"sort"
 	"strconv"
@@ -78,7 +79,7 @@ type Stats struct {
 
 // Build reads the RA manifest and writes the compressed registry blob.
 func Build(manifestPath, outPath string) (Stats, error) {
-	raw, err := os.ReadFile(manifestPath)
+	raw, err := os.ReadFile(filepath.Clean(manifestPath))
 	if err != nil {
 		return Stats{}, fmt.Errorf("reading manifest: %w", err)
 	}
@@ -88,7 +89,7 @@ func Build(manifestPath, outPath string) (Stats, error) {
 		return Stats{}, err
 	}
 
-	out, err := os.Create(outPath)
+	out, err := os.Create(filepath.Clean(outPath))
 	if err != nil {
 		return Stats{}, fmt.Errorf("creating %s: %w", outPath, err)
 	}

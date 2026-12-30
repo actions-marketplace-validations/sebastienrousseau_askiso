@@ -38,6 +38,58 @@ To follow along without visiting: subscribe to the [feed](/rss.xml) in any
 reader, watch releases on GitHub, or ask on the [contact page](/contact/) to be
 told by email when something changes that affects the messages you send.
 
+## v0.0.8 - 23 November 2026
+
+A signing correction. Apple notarised the macOS binaries in v0.0.7, but each
+signature identified the wrong certificate as its root, so a strict
+verification rejected them. v0.0.8 signs them with the Developer ID
+certificate alone, and the release now confirms on a Mac, before it
+finishes, that every binary satisfies its own signature requirement.
+[Read the v0.0.8 release notes and download it](https://github.com/sebastienrousseau/askiso/releases/tag/v0.0.8).
+
+## v0.0.7 - 23 November 2026
+
+The install update. The macOS binaries are now signed and notarised by
+Apple, so they open without a security prompt. You can install AskISO with
+Homebrew on macOS and Linux, or with Scoop on Windows. Every download now has
+its own build attestation, so you can check where it came from on its own.
+The C shared library is gone. Code in other languages calls the HTTP server
+instead.
+[Read the v0.0.7 release notes and download it](https://github.com/sebastienrousseau/askiso/releases/tag/v0.0.7).
+
+## v0.0.6 - 22 November 2026
+
+The any-language update. `askiso-server` serves linting, validation,
+translation and lookup over HTTP, and a C shared library offers the same
+operations to any language with a C foreign function interface, both through
+one JSON contract. The server reads only the catalogue its operator configures
+and keeps host filesystem paths out of its responses. `askiso audit` measures
+how ready a collection of messages is for structured postal addresses. AskISO
+now requires Go 1.26.11, which fixes a crash in the HTTP request size limit
+the server depends on. Every release page now lists its highlights, pull
+requests and a checksum for every download, and the README's verification
+command works again. The site is generated with ssg 0.0.76.
+[Read the v0.0.6 release notes and download it](https://github.com/sebastienrousseau/askiso/releases/tag/v0.0.6).
+
+## v0.0.5 - 1 November 2026
+
+The file permissions update. AskISO now requires Go 1.26.10 and
+golang.org/x/net v0.62.0, which resolve three security advisories that
+govulncheck reported against Go 1.26.9 and x/net v0.60.0. Every file it writes
+is now private to your account: an imported catalogue, a message translated
+with --out, and the directories containing them are no longer readable by
+other users on the same machine. The static security scan of the source code
+now comes back clean. On the site, a screen reader now announces the search
+button together with its keyboard shortcut.
+[Read the v0.0.5 release notes and download it](https://github.com/sebastienrousseau/askiso/releases/tag/v0.0.5).
+
+## v0.0.4 - 12 October 2026
+
+The security and supply chain update. The Go toolchain and the workflow matrix
+now pin Go 1.26.9, which fixes nine known security bugs that govulncheck found
+in net/http and html/template, two parts of the standard library. The build and
+verification pipelines are also stronger on Linux, macOS and Windows.
+
 ## v0.0.3 — 5 September 2026
 
 The private CBPR+ workspace. An institution that holds the Swift Usage

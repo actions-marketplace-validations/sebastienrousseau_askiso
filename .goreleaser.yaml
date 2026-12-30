@@ -1,4 +1,4 @@
-# SPDX-FileCopyrightText: 2026 Sebastien Rousseau <sebastian.rousseau@gmail.com>
+# SPDX-FileCopyrightText: 2026 Sebastien Rousseau <sebastienrousseau@users.noreply.github.com>
 # SPDX-License-Identifier: Apache-2.0 OR MIT
 
 version: 2
@@ -60,15 +60,59 @@ builds:
     ldflags:
       - -s -w -X main.version={{ .Version }}
 
-# One archive carrying all three binaries: the CLI, the MCP server and the
-# language server are one tool with three front ends, and shipping them apart
-# would leave someone with a client pointing at a binary they do not have.
+  - id: askiso-server
+    main: ./cmd/askiso-server
+    binary: askiso-server
+    env:
+      - CGO_ENABLED=0
+    goos:
+      - darwin
+      - linux
+      - windows
+    goarch:
+      - amd64
+      - arm64
+    ldflags:
+      - -s -w -X main.version={{ .Version }}
+
+# Sign and notarise the macOS executables before they are archived, with the
+# Developer ID certificate and an App Store Connect API key from the release
+# environment. GoReleaser uses quill for this, so the release stays on a Linux
+# runner. Without MACOS_SIGN_P12 (a local snapshot) the step is skipped; the
+# Release workflow refuses to run a tag without it.
+#
+# MACOS_SIGN_P12 holds the Developer ID Application certificate and its key
+# and nothing else. Given the intermediate as well, quill numbers the chain
+# from it and writes "certificate root[...]" into the designated requirement,
+# which the signature then fails (0.0.7). Given the leaf alone, it completes
+# the chain from Apple's certificates and writes "certificate 1[...]".
+notarize:
+  macos:
+    - enabled: '{{ isEnvSet "MACOS_SIGN_P12" }}'
+      ids:
+        - askiso
+        - askiso-mcp
+        - askiso-lsp
+        - askiso-server
+      sign:
+        certificate: '{{ .Env.MACOS_SIGN_P12 }}'
+        password: '{{ .Env.MACOS_SIGN_PASSWORD }}'
+      notarize:
+        issuer_id: '{{ .Env.MACOS_NOTARY_ISSUER_ID }}'
+        key_id: '{{ .Env.MACOS_NOTARY_KEY_ID }}'
+        key: '{{ .Env.MACOS_NOTARY_KEY }}'
+        wait: true
+        timeout: 20m
+
+# One archive carrying all four binaries: the CLI, the MCP server, the language
+# server, and the HTTP daemon are one tool with four front ends.
 archives:
   - id: askiso
     ids:
       - askiso
       - askiso-mcp
       - askiso-lsp
+      - askiso-server
     formats: [tar.gz]
     name_template: >-
       {{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}
@@ -86,14 +130,12 @@ checksum:
 snapshot:
   version_template: '{{ incpatch .Version }}-next'
 
+# The release page is written by scripts/releasepage after goreleaser has
+# uploaded the assets: highlights from docs/releases/<tag>.md, GitHub's
+# pull-request notes, and the SHA-256 of every asset. goreleaser's own
+# changelog would only be replaced, so it is not generated.
 changelog:
-  sort: asc
-  filters:
-    exclude:
-      - '^docs:'
-      - '^test:'
-      - '^chore:'
-      - '^ci:'
+  disable: true
 
 # A software bill of materials per archive. Anyone running a payments tool needs
 # to be able to answer what is inside it without unpacking the binary.
@@ -103,9 +145,9 @@ sboms:
 # Keyless signing through Sigstore: no key to store, no key to leak, and the
 # certificate records which workflow and which commit produced the artifact.
 # Verify with:
-#   cosign verify-blob --signature <artifact>.sig --certificate <artifact>.pem \
+#   cosign verify-blob checksums.txt --bundle checksums.txt.sigstore.json \
 #     --certificate-identity-regexp 'https://github.com/sebastienrousseau/askiso/.*' \
-#     --certificate-oidc-issuer https://token.actions.githubusercontent.com <artifact>
+#     --certificate-oidc-issuer https://token.actions.githubusercontent.com
 # Sigstore keyless signing over the checksum file, which transitively covers
 # every artifact listed in it.
 #
@@ -131,7 +173,7 @@ nfpms:
     package_name: askiso
     vendor: Sebastien Rousseau
     homepage: https://askiso.io
-    maintainer: Sebastien Rousseau <sebastian.rousseau@gmail.com>
+    maintainer: Sebastien Rousseau <sebastienrousseau@users.noreply.github.com>
     description: |-
       ISO 20022 reference tooling.
       Search, lint, validate, generate and convert ISO 20022 financial messages,
@@ -153,66 +195,15 @@ nfpms:
       - src: README.md
         dst: /usr/share/doc/askiso/README.md
 
-# homebrew_casks replaces the deprecated brews section: Homebrew now expects a
-# binary distribution to be a cask rather than a formula.
-homebrew_casks:
-  - name: askiso
-    # Publishing to the tap needs a token for a different repository, which the
-    # default GITHUB_TOKEN cannot provide. Without it the cask is built and
-    # attached to the release but not pushed, so a release still succeeds on a
-    # repository that has not been given one -- rather than failing after the
-    # binaries were already produced.
-    skip_upload: '{{ if eq .Env.HOMEBREW_TAP_TOKEN "" }}true{{ else }}false{{ end }}'
-    repository:
-      owner: sebastienrousseau
-      name: homebrew-tap
-      token: '{{ .Env.HOMEBREW_TAP_TOKEN }}'
-    homepage: https://askiso.io
-    description: ISO 20022 reference tooling for the terminal, an editor, and an AI assistant
-    binaries:
-      - askiso
-      - askiso-mcp
-      - askiso-lsp
-    caveats: |
-      AskISO ships no ISO 20022 specification content. Download the message sets
-      you need from https://www.iso20022.org/ then:
+# Homebrew and Scoop are published by their own repositories
+# (sebastienrousseau/homebrew-tap and sebastienrousseau/scoop-bucket), whose
+# bump workflows read each release's checksums.txt. Their main branches take
+# only signed commits through pull requests, which a push from here could not
+# satisfy.
 
-        askiso catalog add <downloaded.zip>
-
-      Search, lint, generate and MT translation work without any download.
-
-scoops:
-  - name: askiso
-    # Same reasoning as the cask above.
-    skip_upload: '{{ if eq .Env.SCOOP_BUCKET_TOKEN "" }}true{{ else }}false{{ end }}'
-    repository:
-      owner: sebastienrousseau
-      name: scoop-bucket
-      token: '{{ .Env.SCOOP_BUCKET_TOKEN }}'
-    homepage: https://askiso.io
-    description: ISO 20022 reference tooling for the terminal, an editor, and an AI assistant
-    license: Apache-2.0 OR MIT
-
+# The title is "askiso <version>", never the bare tag (AGENTS.md §3). The
+# body goreleaser writes is a placeholder: scripts/releasepage replaces it
+# with the portfolio layout once every asset is uploaded, and reads it back.
 release:
   prerelease: auto
-  footer: |
-    ## Verifying this release
-
-    Every checksum file is signed with Sigstore, keylessly. The certificate
-    records the workflow and the commit that produced it:
-
-    ```
-    cosign verify-blob checksums.txt \
-      --bundle checksums.txt.sigstore.json \
-      --certificate-identity-regexp 'https://github.com/sebastienrousseau/askiso/.*' \
-      --certificate-oidc-issuer https://token.actions.githubusercontent.com
-    ```
-
-    The bundle carries both the signature and the certificate; it replaces the
-    separate `.sig` and `.pem` files that older cosign releases produced.
-
-    ## What is in the archive
-
-    `askiso` (CLI and TUI), `askiso-mcp` (Model Context Protocol server) and
-    `askiso-lsp` (language server). AskISO redistributes no ISO 20022
-    specification content.
+  name_template: '{{ .ProjectName }} {{ .Version }}'

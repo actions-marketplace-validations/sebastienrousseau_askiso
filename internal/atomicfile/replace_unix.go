@@ -1,11 +1,14 @@
-// SPDX-FileCopyrightText: 2026 Sebastien Rousseau <sebastian.rousseau@gmail.com>
+// SPDX-FileCopyrightText: 2026 Sebastien Rousseau <sebastienrousseau@users.noreply.github.com>
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
 //go:build !windows
 
 package atomicfile
 
-import "os"
+import (
+	"os"
+	"path/filepath"
+)
 
 func replace(oldPath, newPath string) error { return os.Rename(oldPath, newPath) }
 
@@ -15,7 +18,7 @@ func replace(oldPath, newPath string) error { return os.Rename(oldPath, newPath)
 func Transient(error) bool { return false }
 
 func syncDirectory(path string) error {
-	dir, err := os.Open(path)
+	dir, err := os.Open(filepath.Clean(path))
 	if err != nil {
 		return err
 	}

@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Sebastien Rousseau <sebastian.rousseau@gmail.com>
+// SPDX-FileCopyrightText: 2026 Sebastien Rousseau <sebastienrousseau@users.noreply.github.com>
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
 // Package lsp serves AskISO as a language server for ISO 20022 XML.
@@ -20,13 +20,24 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
+	"os"
 	"sort"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/sebastienrousseau/askiso/internal/xsd"
 	"github.com/sebastienrousseau/askiso/pkg/iso20022"
 )
+
+const maxCachedSchemas = 64
+
+type cachedSchema struct {
+	schema  *xsd.Schema
+	modTime time.Time
+	size    int64
+}
 
 // Server is a language server for ISO 20022 XML documents.
 type Server struct {
@@ -39,12 +50,13 @@ type Server struct {
 
 	conn   *conn
 	errOut io.Writer
+	logger *slog.Logger
 
 	mu   sync.RWMutex
 	docs map[string]*Document
 	// schemas caches parsed XSDs by path; editor changes should validate the
 	// document again, not reparse the same catalogue file on every keystroke.
-	schemas map[string]*xsd.Schema
+	schemas map[string]cachedSchema
 
 	// catalogue opens the user's installed schemas. Absent one, the server
 	// still lints and still applies rule profiles.
@@ -69,7 +81,7 @@ func New(in io.Reader, out, errOut io.Writer) *Server {
 		conn:      newConn(in, out),
 		errOut:    errOut,
 		docs:      map[string]*Document{},
-		schemas:   map[string]*xsd.Schema{},
+		schemas:   map[string]cachedSchema{},
 		catalogue: openInstalledCatalogue(),
 	}
 }
@@ -81,6 +93,13 @@ func (s *Server) SetVersion(v string) {
 		defer s.mu.Unlock()
 		s.Version = v
 	}
+}
+
+// SetLogger attaches an optional structured logger for server diagnostics.
+func (s *Server) SetLogger(l *slog.Logger) {
+	s.mu.Lock()
+	s.logger = l
+	s.mu.Unlock()
 }
 
 // SetCatalogue replaces how the server reaches the user's installed schemas.
@@ -428,7 +447,14 @@ func (s *Server) document(uri string) (*Document, bool) {
 func (s *Server) logf(format string, args ...any) {
 	// A failure to log is not worth propagating: the stream it would report on
 	// is the one that just failed.
-	_, _ = fmt.Fprintf(s.errOut, "askiso-lsp: "+format+"\n", args...)
+	msg := fmt.Sprintf(format, args...)
+	s.mu.RLock()
+	logger := s.logger
+	s.mu.RUnlock()
+	if logger != nil {
+		logger.Warn(msg)
+	}
+	_, _ = fmt.Fprintf(s.errOut, "askiso-lsp: %s\n", msg)
 }
 
 // ---------------------------------------------------------------------------
@@ -453,11 +479,12 @@ func (s *Server) schemaFor(doc *Document) (*xsd.Schema, string, bool) {
 	if err != nil {
 		return nil, msgID, false
 	}
+	info, statErr := os.Stat(path)
 	s.mu.RLock()
-	cached := s.schemas[path]
+	cached, ok := s.schemas[path]
 	s.mu.RUnlock()
-	if cached != nil {
-		return cached, msgID, true
+	if ok && cached.schema != nil && statErr == nil && cached.modTime.Equal(info.ModTime()) && cached.size == info.Size() {
+		return cached.schema, msgID, true
 	}
 	schema, err := xsd.ParseFile(path)
 	if err != nil {
@@ -465,7 +492,16 @@ func (s *Server) schemaFor(doc *Document) (*xsd.Schema, string, bool) {
 		return nil, msgID, false
 	}
 	s.mu.Lock()
-	s.schemas[path] = schema
+	if len(s.schemas) >= maxCachedSchemas {
+		clear(s.schemas)
+	}
+	var entry cachedSchema
+	entry.schema = schema
+	if statErr == nil {
+		entry.modTime = info.ModTime()
+		entry.size = info.Size()
+	}
+	s.schemas[path] = entry
 	s.mu.Unlock()
 	return schema, msgID, true
 }

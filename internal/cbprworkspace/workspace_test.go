@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Sebastien Rousseau <sebastian.rousseau@gmail.com>
+// SPDX-FileCopyrightText: 2026 Sebastien Rousseau <sebastienrousseau@users.noreply.github.com>
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
 package cbprworkspace
@@ -737,6 +737,20 @@ func TestGeneratedSuiteDiagnosticsAndPathSafety(t *testing.T) {
 		}
 		if _, err := writeGeneratedSample(root, GeneratedDir, []byte("x")); err == nil {
 			t.Fatal("generated directory was overwritten")
+		}
+	})
+
+	t.Run("writer helpers surface stat failures", func(t *testing.T) {
+		if runtime.GOOS == "windows" {
+			t.Skip("Windows reports a path through a file as not-exist rather than ENOTDIR")
+		}
+		file := filepath.Join(t.TempDir(), "file")
+		writeWorkspaceFile(t, file, "x")
+		if err := ensureGeneratedDir(filepath.Join(file, GeneratedDir)); err == nil || errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("generated dir under a file error = %v", err)
+		}
+		if err := refuseSymlinkedSample(filepath.Join(file, "x.xml")); err == nil || errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("sample under a file error = %v", err)
 		}
 	})
 

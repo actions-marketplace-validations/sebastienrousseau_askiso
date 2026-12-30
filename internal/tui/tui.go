@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Sebastien Rousseau <sebastian.rousseau@gmail.com>
+// SPDX-FileCopyrightText: 2026 Sebastien Rousseau <sebastienrousseau@users.noreply.github.com>
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
 // Package tui provides an interactive Bubble Tea terminal user interface for AskISO.
@@ -8,6 +8,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
@@ -544,7 +545,7 @@ func (m *Model) openMarkdown(content, label string) {
 
 func (m *Model) openFile(path, label string) {
 	m.viewingTitle = label
-	contentBytes, err := os.ReadFile(path)
+	contentBytes, err := os.ReadFile(filepath.Clean(path))
 	if err != nil {
 		m.viewingContent = fmt.Sprintf("Error loading file: %v", err)
 	} else {

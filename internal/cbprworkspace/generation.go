@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Sebastien Rousseau <sebastian.rousseau@gmail.com>
+// SPDX-FileCopyrightText: 2026 Sebastien Rousseau <sebastienrousseau@users.noreply.github.com>
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
 package cbprworkspace
@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/sebastienrousseau/askiso/internal/atomicfile"
+	"github.com/sebastienrousseau/askiso/internal/fsperm"
 )
 
 const (
@@ -72,7 +73,7 @@ func beginGeneration(workspace string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("creating workspace generation: %w", err)
 	}
-	if err := os.Chmod(stage, 0o700); err != nil {
+	if err := fsperm.PrivateDir(stage); err != nil {
 		_ = os.RemoveAll(stage)
 		return "", fmt.Errorf("protecting workspace generation: %w", err)
 	}
@@ -163,8 +164,9 @@ var writeWorkspacePointer = func(path string, pointer *workspacePointer) error {
 // ListGenerations inventories locally retained snapshots without exposing any
 // proprietary source content.
 func ListGenerations(workspace string) ([]Generation, error) {
-	workspaceStateMu.RLock()
-	defer workspaceStateMu.RUnlock()
+	mu := workspaceLock(workspace)
+	mu.RLock()
+	defer mu.RUnlock()
 	root, err := realWorkspaceRoot(workspace)
 	if err != nil {
 		return nil, err
@@ -231,8 +233,9 @@ func ListGenerations(workspace string) ([]Generation, error) {
 // ActivateGeneration validates and atomically selects a retained snapshot.
 // This is a local rollback primitive; it never reads the entitled source tree.
 func ActivateGeneration(workspace, fingerprint string) (*Manifest, error) {
-	workspaceStateMu.Lock()
-	defer workspaceStateMu.Unlock()
+	mu := workspaceLock(workspace)
+	mu.Lock()
+	defer mu.Unlock()
 	root, err := realWorkspaceRoot(workspace)
 	if err != nil {
 		return nil, err
@@ -365,5 +368,5 @@ func ensurePrivateDirectory(path string) error {
 	if info.Mode()&os.ModeSymlink != 0 || !info.IsDir() {
 		return fmt.Errorf("workspace artifact directory is unsafe: %s", filepath.Base(path))
 	}
-	return os.Chmod(path, 0o700)
+	return fsperm.PrivateDir(path)
 }
